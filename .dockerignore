@@ -1,0 +1,14 @@
+node_modules
+build
+_genAI
+maintainer
+.git
+.env
+.env.local
+.env.production.local
+.registration-history
+api/node_modules
+*.pem
+*.pfx
+*.log
+*.zip

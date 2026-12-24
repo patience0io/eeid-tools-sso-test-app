@@ -1,0 +1,17 @@
+_genAI/
+node_modules/
+build/
+api/node_modules/
+api/local.settings.json
+.env
+.env.local
+.env.production
+.env.production.local
+.registration-history/
+testapp-cert.pem
+testapp-key.pem
+testapp-cert.pfx
+*.log
+
+# Deployment packages
+*.zip

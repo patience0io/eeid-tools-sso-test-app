@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check for secrets, real tenants and unpublished files
+        shell: pwsh
+        run: |
+          $public = $env:GITHUB_REPOSITORY -eq 'patience0io/eeid-tools-sso-test-app'
+          ./.github/scripts/Test-PublicContent.ps1 -Path . -AllTracked:$public
+
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix ./api ci
+
+      - name: Check dependencies for known vulnerabilities
+        run: |
+          npm audit --audit-level=high
+          npm --prefix ./api audit --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify production build
+        env:
+          VITE_DEFAULT_TENANT_NAME: contoso
+          VITE_DEFAULT_CUSTOM_DOMAIN: login.contoso.com
+          VITE_ALLOWED_IP_RANGES: 203.0.113.77/32
+        run: |
+          npm run build
+          grep -q "https://login.contoso.com" build/staticwebapp.config.json
+          grep -q "203.0.113.77/32" build/staticwebapp.config.json
+          if grep -q "__[A-Z_]*__" build/staticwebapp.config.json; then
+            echo "A placeholder was not replaced"; exit 1
+          fi
+
+          # Everyone who can open the site can read its JavaScript.
+          grep -rq "login.contoso.com" build/assets
+          if grep -rq "203.0.113.77" build/assets; then
+            echo "The IP allowlist is in the browser bundle"; exit 1
+          fi
+
+          # The licenses of this project and the bundled packages ship with the build.
+          for text in "Microsoft Public License" "Copyright (c) 2024 Azure Samples" "jose" "react-dom" "react-icons"; do
+            grep -qF "$text" build/licenses.txt || { echo "licenses.txt is missing $text"; exit 1; }
+          done
+
+  # Windows, because the scripts must work in both Windows PowerShell 5.1 and PowerShell 7.
+  registration-scripts:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test in PowerShell 7
+        shell: pwsh
+        run: |
+          $result = Invoke-Pester ./scripts/Registration.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 35) { throw 'Registration tests failed' }
+
+      - name: Test in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $result = Invoke-Pester ./scripts/Registration.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 35) { throw 'Registration tests failed' }
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the image and check that it serves the app
+        run: |
+          docker build -t sso-test-app .
+          docker run -d --name app -p 3000:3000 sso-test-app
+          for attempt in $(seq 1 20); do
+            curl -fs http://localhost:3000/ > /dev/null && break
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/ | grep -q 'id="root"' || { docker logs app; exit 1; }
+          curl -fsS 'http://localhost:3000/api/slo?SAMLResponse=abc' | grep -q 'handoff-payload'
+
+  validate-bicep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compile Bicep template
+        run: az bicep build --file infra/main.bicep --outfile /tmp/main.json

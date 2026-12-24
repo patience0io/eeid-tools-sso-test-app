@@ -1,0 +1,15 @@
+{
+    "name": "eeid-tools-sso-test-app-api",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Stateless Azure Functions v4 API for SAML 2.0 ACS/SLO handoff and SSRF-guarded OIDC confidential token exchange",
+    "license": "MS-PL",
+    "type": "module",
+    "main": "src/index.js",
+    "engines": {
+        "node": ">=22.12"
+    },
+    "dependencies": {
+        "@azure/functions": "^4.17.1"
+    }
+}

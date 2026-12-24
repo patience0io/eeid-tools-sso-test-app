@@ -1,0 +1,25 @@
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background-color: var(--colorNeutralBackground2);
+    color: var(--colorNeutralForeground1);
+    font-family: var(--fontFamilyBase);
+    font-size: var(--fontSizeBase300);
+    line-height: var(--lineHeightBase300);
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: var(--colorBrandForegroundLink);
+}
+
+a:hover {
+    color: var(--colorBrandForegroundLinkHover);
+}
+
+code, pre {
+    font-family: var(--fontFamilyMonospace, Consolas, 'Cascadia Code', ui-monospace, monospace);
+}

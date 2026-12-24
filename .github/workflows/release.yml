@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on main with dated changelog notes (for example 1.0.0)
+        required: true
+        type: string
+
+concurrency:
+  group: source-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  REQUESTED_VERSION: ${{ inputs.version }}
+
+jobs:
+  validate:
+    if: github.repository == 'patience0io/eeid-tools-sso-test-app' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Scan all public files
+        shell: pwsh
+        run: ./.github/scripts/Test-PublicContent.ps1 -Path . -AllTracked
+      - name: Check CI, target, version and release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs
+
+  draft:
+    needs: validate
+    if: github.repository == 'patience0io/eeid-tools-sso-test-app' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Recheck after approval and create a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs --draft
