@@ -13,4 +13,6 @@ SSO Test App for Entra External ID is a diagnostic utility intended for identity
 
 ## Reporting a Vulnerability
 
-Please report security issues privately through GitHub Security Advisories on the repository rather than opening a public issue.
+Please [report security issues privately](https://github.com/patience0io/eeid-tools-sso-test-app/security/advisories/new) through GitHub Security Advisories rather than opening a public issue.
+
+Fixes go into the latest release. Older versions are not patched, so update your copy to get them.

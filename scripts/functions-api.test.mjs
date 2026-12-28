@@ -26,6 +26,9 @@ test('Azure Functions routes apply the same request checks as the Node server', 
         assert.equal(await post(name, 'application/json', '{}'), 415, name);
         assert.equal(await post(name, form, `SAMLResponse=${'a'.repeat(513 * 1024)}`), 413, name);
     }
+    // Deploy-TestAppToAzure.ps1 expects this answer from a running API.
+    assert.equal((await routes.slo.handler({ method: 'GET', query: new URLSearchParams() })).status, 400);
+    assert.ok(routes.slo.methods.includes('GET'));
     assert.equal(await post('oidcToken', 'text/plain', '{}'), 415);
     assert.equal(await post('oidcToken', 'application/json', '{}', { 'sec-fetch-site': 'cross-site' }), 403);
     assert.equal(await post('oidcToken', 'application/json', '{}'), 400);

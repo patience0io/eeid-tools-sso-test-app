@@ -22,6 +22,9 @@
 .PARAMETER ClientId
     Existing Application (client) ID GUID to update. Omit when creating a new registration.
 
+.PARAMETER UpdateExisting
+    If an app with this display name already exists, update it instead of stopping. Its current addresses are kept.
+
 .PARAMETER UserFlowName
     Optional Entra External ID customer user flow display name to link to this app.
 
@@ -34,12 +37,25 @@
 .PARAMETER CreateSecret
     For -ClientType Web only: create a short-lived (30-day) client secret and display it once.
 
+.PARAMETER TestUser
+    Users to assign to the app, so that they can sign in. Use sign-in names, emails or object IDs. With
+    -NewTestGroup, they become members of the group instead.
+
+.PARAMETER TestGroup
+    Name or object ID of an existing security group to assign to the app. Its members don't change.
+
+.PARAMETER NewTestGroup
+    Name of a security group to create and assign to the app.
+
 .PARAMETER AllowWorkforce
     Allow running against an Entra Workforce (AAD) tenant in addition to External ID (CIAM).
 
 .PARAMETER AllowAllUsers
     Disable "Assignment required" on the Enterprise Application so any user in the directory can sign in.
     By default, Assignment required is set to Yes so only assigned admins/testers can use the test app.
+
+.PARAMETER PassThru
+    Also return the profile as an object, for use by another script.
 
 .PARAMETER Apply
     Execute changes after typed tenant default domain confirmation.
@@ -58,6 +74,8 @@ param(
 
     [guid]$ClientId,
 
+    [switch]$UpdateExisting,
+
     [string]$UserFlowName,
 
     [switch]$GrantConsent,
@@ -66,9 +84,17 @@ param(
 
     [switch]$CreateSecret,
 
+    [string[]]$TestUser,
+
+    [string]$TestGroup,
+
+    [string]$NewTestGroup,
+
     [switch]$AllowWorkforce,
 
     [switch]$AllowAllUsers,
+
+    [switch]$PassThru,
 
     [switch]$Apply
 )
@@ -99,6 +125,7 @@ $scopes = @('Organization.Read.All')
 $scopes += if ($Apply) { 'Application.ReadWrite.All' } else { 'Application.Read.All' }
 if ($GrantConsent -and $Apply) { $scopes += 'DelegatedPermissionGrant.ReadWrite.All' }
 if ($UserFlowName) { $scopes += if ($Apply) { 'EventListener.ReadWrite.All' } else { 'EventListener.Read.All' } }
+$scopes += @(Get-AccessScopes $TestUser $TestGroup $NewTestGroup $Apply)
 
 Connect-MgGraph -ContextScope Process -TenantId $TenantId -Scopes $scopes -NoWelcome | Out-Null
 try {
@@ -142,19 +169,32 @@ try {
         }
     } else {
         $escapedName = [uri]::EscapeDataString($DisplayName.Replace("'", "''"))
-        $dups = Invoke-GraphWithRetry -Method GET -Path "applications?`$filter=displayName eq '$escapedName'&`$select=id,appId,displayName"
-        if (@($dups.value).Count -gt 0) {
-            throw "An application named '$DisplayName' already exists ($($dups.value[0].appId)). Specify -ClientId to update it or pick a new -DisplayName."
+        $dups = Invoke-GraphWithRetry -Method GET -Path "applications?`$filter=displayName eq '$escapedName'&`$select=id,appId,displayName,signInAudience,spa,web,requiredResourceAccess,optionalClaims"
+        $matching = @($dups.value)
+        if ($matching.Count -gt 1 -and $UpdateExisting) {
+            throw "$($matching.Count) applications are named '$DisplayName'. Specify -ClientId to choose one: $(($matching | ForEach-Object { $_.appId }) -join ', ')"
+        }
+        if ($matching.Count -gt 0 -and -not $UpdateExisting) {
+            throw "An application named '$DisplayName' already exists ($($matching[0].appId)). Pass -UpdateExisting to update it, or pick a new -DisplayName."
+        }
+        if ($matching.Count -eq 1) {
+            $existing = $matching[0]
+            if ($existing.signInAudience -ne 'AzureADMyOrg') { throw "The existing application '$DisplayName' is not single-tenant." }
         }
     }
 
+    # Look now, so that a wrong name stops the script before it changes anything.
+    $access = Find-TestAccess $TestUser $TestGroup $NewTestGroup $tenant.verifiedDomains
+
     $assignmentRequired = -not $AllowAllUsers
+    Write-Host "Action      : $(if ($existing) { "Update existing app $($existing.appId)" } else { 'Create new app' })"
     Write-Host "Tenant      : $($tenant.displayName) ($TenantId | $($tenant.tenantType) | $defaultDomain)"
     Write-Host "Application : $DisplayName (Type: $ClientType)"
     Write-Host "Redirect URI: $RedirectUri"
     Write-Host "Assignment  : $(if ($assignmentRequired) { 'Required (restricted to assigned users/groups)' } else { 'Open (-AllowAllUsers)' })"
     Write-Host "Scopes      : $($wantedScopes -join ', ')"
     if ($UserFlowName) { Write-Host "User flow   : $UserFlowName" }
+    Write-AccessPlan $access
 
     if (-not $Apply) {
         Write-Host ''
@@ -162,10 +202,7 @@ try {
         return
     }
 
-    $answer = Read-Host "To apply these changes, type the tenant default domain exactly [$defaultDomain]"
-    if ($answer.Trim() -cne $defaultDomain) {
-        throw 'Confirmation failed. No changes made.'
-    }
+    Confirm-Domain $defaultDomain
 
     $historyDir = Join-Path $PSScriptRoot '../.registration-history'
     New-Item -ItemType Directory -Force -Path $historyDir | Out-Null
@@ -215,7 +252,7 @@ try {
         Write-Host "Updated application: $($existing.appId)"
     }
 
-    $spLookup = Invoke-GraphWithRetry -Method GET -Path "servicePrincipals?`$filter=appId eq '$($existing.appId)'&`$select=id,appId,appRoleAssignmentRequired"
+    $spLookup = Invoke-GraphWithRetry -Method GET -Path "servicePrincipals?`$filter=appId eq '$($existing.appId)'&`$select=id,appId,appRoleAssignmentRequired,appRoles"
     $sp = @($spLookup.value)[0]
     if (-not $sp) {
         $sp = Invoke-GraphWithRetry -Method POST -Path 'servicePrincipals' -Body @{
@@ -273,9 +310,11 @@ try {
         }
     }
 
+    $granted = Grant-TestAccess $access $sp
+
     $isCiam = $tenant.tenantType -eq 'CIAM'
     $authority = if ($isCiam) { "https://$sub.ciamlogin.com/$TenantId" } else { "https://login.microsoftonline.com/$TenantId" }
-    $profileJson = [ordered]@{
+    $testAppProfile = [ordered]@{
         name = $DisplayName
         protocol = 'OIDC'
         tenantType = if ($isCiam) { 'ciam' } else { 'workforce' }
@@ -289,14 +328,20 @@ try {
         tokenEndpoint = "$authority/oauth2/v2.0/token"
         jwksUri = "$authority/discovery/v2.0/keys"
         endSessionEndpoint = "$authority/oauth2/v2.0/logout"
-    } | ConvertTo-Json -Depth 5
+    }
 
     Write-Host ''
-    if ($assignmentRequired) {
+    if ($assignmentRequired -and -not $granted.Added) {
         Write-Host 'Next step: Assign your admin/test account(s) under Enterprise Applications -> Users and groups before signing in.'
     }
-    Write-Host 'Ready-to-import Test App profile JSON (save as .json and import under Tools -> Custom Sign-in Builder):'
-    Write-Host $profileJson
+    if ($PassThru) {
+        $testAppProfile.accessAdded = $granted.Added
+        $testAppProfile.testGroupId = $granted.GroupId
+        [pscustomobject]$testAppProfile
+    } else {
+        Write-Host 'Ready-to-import Test App profile JSON (save as .json and import under Tools -> Custom Sign-in Builder):'
+        Write-Host ($testAppProfile | ConvertTo-Json -Depth 5)
+    }
 } finally {
     Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
 }

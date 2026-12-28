@@ -199,6 +199,7 @@ export function buildEnvSnippet(config = {}, { production = false } = {}) {
         lines.push('VITE_HOST=localhost');
         lines.push('VITE_PORT=3000');
     }
+    if (config.tenantType === 'workforce') lines.push('VITE_DEFAULT_TENANT_TYPE=workforce');
     lines.push(`VITE_DEFAULT_TENANT_NAME=${(config.tenantName || '').trim()}`);
     lines.push(`VITE_DEFAULT_TENANT_ID=${(config.tenantId || '').trim()}`);
     lines.push(`VITE_DEFAULT_CUSTOM_DOMAIN=${customDomain}`);

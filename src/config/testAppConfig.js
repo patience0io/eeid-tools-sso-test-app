@@ -3,6 +3,7 @@
 const rawEnv = typeof __TESTAPP_ENV__ !== 'undefined' ? __TESTAPP_ENV__ : {};
 
 export const defaultSettings = {
+    tenantType: (rawEnv.VITE_DEFAULT_TENANT_TYPE || '').trim().toLowerCase() === 'workforce' ? 'workforce' : 'ciam',
     tenantName: (rawEnv.VITE_DEFAULT_TENANT_NAME || '').trim(),
     tenantId: (rawEnv.VITE_DEFAULT_TENANT_ID || '').trim(),
     customDomain: (rawEnv.VITE_DEFAULT_CUSTOM_DOMAIN || '').trim(),

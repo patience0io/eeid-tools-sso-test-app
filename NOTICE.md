@@ -13,5 +13,5 @@ The Patience0 name is covered by [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Companion Projects
 
-- **Entra External ID Tools (`eeid-tools`)** — Local Windows workbench for external tenant administration
-- **Account Portal for Entra External ID (`eeid-tools-account-portal`)** — Customer self-service portal sharing the same Fluent design token and branding architecture
+- **[Tools for Entra External ID](https://github.com/patience0io/eeid-tools)**: Local Windows workbench for external tenant administration
+- **[Account Portal for Entra External ID](https://github.com/patience0io/eeid-tools-account-portal)**: Customer self-service portal sharing the same Fluent design token and branding architecture

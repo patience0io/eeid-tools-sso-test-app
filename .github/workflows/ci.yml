@@ -91,13 +91,25 @@ jobs:
         shell: pwsh
         run: |
           $result = Invoke-Pester ./scripts/Registration.Tests.ps1 -PassThru
-          if ($result.FailedCount -or $result.PassedCount -lt 35) { throw 'Registration tests failed' }
+          if ($result.FailedCount -or $result.PassedCount -lt 66) { throw 'Registration tests failed' }
+          $result = Invoke-Pester ./scripts/Deployment.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 38) { throw 'Deployment tests failed' }
+          $result = Invoke-Pester ./scripts/LocalSetup.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 13) { throw 'Local setup tests failed' }
+          $result = Invoke-Pester ./scripts/Cleanup.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 14) { throw 'Cleanup tests failed' }
 
       - name: Test in Windows PowerShell 5.1
         shell: powershell
         run: |
           $result = Invoke-Pester ./scripts/Registration.Tests.ps1 -PassThru
-          if ($result.FailedCount -or $result.PassedCount -lt 35) { throw 'Registration tests failed' }
+          if ($result.FailedCount -or $result.PassedCount -lt 66) { throw 'Registration tests failed' }
+          $result = Invoke-Pester ./scripts/Deployment.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 38) { throw 'Deployment tests failed' }
+          $result = Invoke-Pester ./scripts/LocalSetup.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 13) { throw 'Local setup tests failed' }
+          $result = Invoke-Pester ./scripts/Cleanup.Tests.ps1 -PassThru
+          if ($result.FailedCount -or $result.PassedCount -lt 14) { throw 'Cleanup tests failed' }
 
   docker:
     runs-on: ubuntu-latest

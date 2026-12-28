@@ -32,8 +32,13 @@ npm --prefix ./api ci
 npm run lint
 npm test
 Invoke-Pester ./scripts/Registration.Tests.ps1
+Invoke-Pester ./scripts/Deployment.Tests.ps1
+Invoke-Pester ./scripts/LocalSetup.Tests.ps1
+Invoke-Pester ./scripts/Cleanup.Tests.ps1
 npm run build
 ```
+
+`npm test` covers OIDC/SAML parsing, claim summaries, validation rules, stateless handoff escaping, SSRF blocking, and production CSP checks. `Registration.Tests.ps1` runs the Entra registration scripts against a fake Microsoft Graph, and `Deployment.Tests.ps1`, `LocalSetup.Tests.ps1` and `Cleanup.Tests.ps1` run the setup and cleanup scripts against fake commands, all in Pester 3.4 (built into Windows) or later. On pushes to `main` and pull requests targeting `main`, CI runs these checks, compiles the Bicep template, tests the Docker image, and scans for secrets and real tenant details.
 
 The tests don't contact a tenant. If you change sign-in, sign-out, or registration, also try it in a lab tenant and say so in the pull request.
 
