@@ -8,6 +8,7 @@ const DEFAULT_FORM_ORIGINS = 'https://*.ciamlogin.com https://login.microsoftonl
 
 // The only settings the browser bundle may contain. Everyone who can open the app can read them.
 const BROWSER_KEYS = [
+    'VITE_DEFAULT_TENANT_TYPE',
     'VITE_DEFAULT_TENANT_NAME',
     'VITE_DEFAULT_TENANT_ID',
     'VITE_DEFAULT_CUSTOM_DOMAIN',
@@ -21,6 +22,8 @@ const PRODUCTION_KEYS = [
     'VITE_ALLOWED_FORM_ORIGINS',
     'VITE_ALLOWED_IP_RANGES',
 ];
+
+const LOCAL_KEYS = [...BROWSER_KEYS, 'VITE_HOST', 'VITE_PORT', 'VITE_SSL_CERT', 'VITE_SSL_KEY'];
 
 const SAFE_ORIGIN_TOKEN = /^(https:|https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?)$/i;
 const SERVICE_TAG_TOKEN = /^[A-Za-z][A-Za-z0-9._-]{1,63}$/;
@@ -69,16 +72,25 @@ function pick(env, keys) {
     return Object.fromEntries(keys.filter((key) => env[key] !== undefined).map((key) => [key, env[key]]));
 }
 
+function readEnv(names, keys, directory, processEnv) {
+    const files = names
+        .map((name) => path.join(directory, name))
+        .filter((file) => fs.existsSync(file))
+        .map((file) => parseEnv(fs.readFileSync(file, 'utf8')));
+    return pick(Object.assign({}, ...files, pick(processEnv, keys)), keys);
+}
+
 /**
  * Settings for a production build. Reads only .env.<mode> and .env.<mode>.local (never lab .env)
  * so local hostnames or lab settings cannot leak into production artifacts.
  */
 export function buildEnv(mode, directory, processEnv = process.env) {
-    const files = [`.env.${mode}`, `.env.${mode}.local`]
-        .map((name) => path.join(directory, name))
-        .filter((file) => fs.existsSync(file))
-        .map((file) => parseEnv(fs.readFileSync(file, 'utf8')));
-    return pick(Object.assign({}, ...files, pick(processEnv, PRODUCTION_KEYS)), PRODUCTION_KEYS);
+    return readEnv([`.env.${mode}`, `.env.${mode}.local`], PRODUCTION_KEYS, directory, processEnv);
+}
+
+/** Settings of the local server, from the same files as Vite. The setup script needs them before Vite is installed. */
+export function localEnv(directory, processEnv = process.env) {
+    return readEnv(['.env', '.env.local', '.env.development', '.env.development.local'], LOCAL_KEYS, directory, processEnv);
 }
 
 export function browserEnv(env) {

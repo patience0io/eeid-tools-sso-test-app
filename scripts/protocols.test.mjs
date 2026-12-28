@@ -384,6 +384,8 @@ test('evaluateReadiness, extractKeyClaimsSummary, and buildEnvSnippet power the 
     assert.ok(prodSnippet.includes('VITE_DEFAULT_OIDC_CLIENT_ID=cid-1'));
     assert.ok(prodSnippet.includes('VITE_DEFAULT_SAML_ENTITY_ID=https://contoso.onmicrosoft.com/eeid-sso-test-app'));
     assert.ok(prodSnippet.includes('https://login.contoso.com'));
+    assert.ok(!prodSnippet.includes('TENANT_TYPE'));
+    assert.ok(buildEnvSnippet({ tenantType: 'workforce' }, { production: true }).includes('VITE_DEFAULT_TENANT_TYPE=workforce'));
 });
 
 test('redacted export contains nothing that identifies the user, in any field', () => {

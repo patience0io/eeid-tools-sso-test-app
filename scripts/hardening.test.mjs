@@ -17,8 +17,9 @@ import {
     validateTokenEndpoint,
 } from '../api/src/lib/oidcTokenProxy.js';
 import { temporaryCertificate } from './test-certificate.mjs';
+import { loadEnv } from 'vite';
 import viteConfig from '../vite.config.js';
-import { browserEnv, buildEnv, resolveHeaders } from './production-config.js';
+import { browserEnv, buildEnv, localEnv, resolveHeaders } from './production-config.js';
 import { loadSavedProfiles, saveProfile, stripSecrets } from '../src/services/storageService.js';
 import { createStandaloneServer } from '../server/standalone.js';
 
@@ -117,6 +118,11 @@ test('production builds never read lab .env and enforce strict SWA CSP headers',
         const prod = buildEnv('production', folder, {});
         assert.equal(prod.VITE_DEFAULT_TENANT_NAME, 'prodtenant');
         assert.equal(prod.VITE_HOST, undefined);
+        assert.equal(localEnv(folder, {}).VITE_DEFAULT_TENANT_NAME, loadEnv('development', folder, 'VITE_').VITE_DEFAULT_TENANT_NAME);
+        assert.notEqual(localEnv(folder, {}).VITE_DEFAULT_TENANT_NAME, 'prodtenant');
+        // Deploy-TestAppToAzure.ps1 passes a space to clear the saved ranges for one build.
+        const open = resolveHeaders(readFileSync('public/staticwebapp.config.json', 'utf8'), { VITE_ALLOWED_IP_RANGES: ' ' });
+        assert.equal(JSON.parse(open).networking, undefined);
     } finally {
         rmSync(folder, { recursive: true, force: true });
     }
@@ -213,6 +219,7 @@ test('browser bundle contains only the settings the page needs, never the IP all
         VITE_SSL_CERT: cert,
         VITE_SSL_KEY: key,
         VITE_DEFAULT_TENANT_NAME: 'bundle-tenant',
+        VITE_DEFAULT_TENANT_TYPE: 'workforce',
         VITE_ALLOWED_IP_RANGES: '203.0.113.77/32',
         VITE_ALLOWED_CONNECT_ORIGINS: 'https://connect.example',
         VITE_ALLOWED_FORM_ORIGINS: 'https://form.example',
@@ -226,6 +233,7 @@ test('browser bundle contains only the settings the page needs, never the IP all
         const { define } = viteConfig({ command, mode: 'bundle-regression' });
         const bundled = JSON.stringify(define);
         assert.ok(bundled.includes('bundle-tenant'), command);
+        assert.ok(bundled.includes('workforce'), command);
         assert.ok(!bundled.includes('203.0.113.77'), command);
         assert.ok(!bundled.includes('.example'), command);
     }

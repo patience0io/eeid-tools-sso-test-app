@@ -46,8 +46,15 @@ if ($LASTEXITCODE) { throw "OpenSSL could not write $keyPem." }
 if ($TrustCertificate) {
     $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'CurrentUser')
     $store.Open('ReadWrite')
-    $store.Add($cert)
-    $store.Close()
+    try {
+        $store.Add($cert)
+    } catch {
+        # Remove the files, so that the next run asks again.
+        Remove-Item -LiteralPath $pfxPath, $certPem, $keyPem, $cert.PSPath
+        throw 'Windows did not trust the certificate, so it was removed. Run the same command again, and choose Yes when Windows asks.'
+    } finally {
+        $store.Close()
+    }
     Write-Host "Trusted certificate in Cert:\CurrentUser\Root for $HostName."
 }
 

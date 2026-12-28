@@ -32,14 +32,14 @@ import { ToolsPage } from './pages/ToolsPage.jsx';
 function buildInitialConfig() {
     const urls = getOriginUrls();
     const envComputed = buildEntraEndpoints({
-        tenantType: 'ciam',
+        tenantType: defaultSettings.tenantType,
         tenantName: defaultSettings.tenantName,
         tenantId: defaultSettings.tenantId,
         customDomain: defaultSettings.customDomain,
     });
     const base = {
         protocol: 'OIDC',
-        tenantType: 'ciam',
+        tenantType: defaultSettings.tenantType,
         tenantName: defaultSettings.tenantName,
         tenantId: defaultSettings.tenantId,
         customDomain: defaultSettings.customDomain,

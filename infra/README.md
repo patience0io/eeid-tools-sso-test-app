@@ -13,6 +13,8 @@ Deploys an Azure Static Web App ready to host the compiled Fluent SPA (`build/`)
 
 ## Deploy
 
+`.\scripts\Deploy-TestAppToAzure.ps1` does everything on this page in one command. See the [cloud guide](../docs/CLOUD.md#the-quick-way-one-script). To run each step yourself:
+
 ```powershell
 az group create --name rg-eeid-sso-test-app --location eastus2
 az deployment group create `

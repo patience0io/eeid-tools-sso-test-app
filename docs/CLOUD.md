@@ -7,7 +7,7 @@ Pick one of two hosting models and follow its steps from start to finish:
 | | Option 1: Azure Static Web Apps *(start here)* | Option 2: Docker / Container Apps / App Service |
 | --- | --- | --- |
 | **Choose it when** | You want low-cost serverless hosting with built-in HTTPS and zero server maintenance | You already run containers, need private VNet hosting, or want your own reverse proxy / TLS |
-| **What runs** | Static SPA (`build/`) + Node.js Azure Functions (`api/`) | Single minimal Node 22 container (`server/standalone.js`, zero runtime dependencies) |
+| **What runs** | Static SPA (`build/`) + Node.js Azure Functions (`api/`) | Single minimal Node.js container (`server/standalone.js`, zero runtime dependencies) |
 | **Built-in HTTPS** | Yes (`*.azurestaticapps.net` + optional custom domain) | Provided by Container Apps / App Service / your ingress (or `SSL_CERT`/`SSL_KEY`) |
 | **Infrastructure template** | Included ([`infra/main.bicep`](../infra/main.bicep)) | Included ([`Dockerfile`](../Dockerfile)) |
 
@@ -43,7 +43,39 @@ Check what you already have, and install anything missing before starting (open 
 | **Azure & Entra access** | `az account show` | Sign in with `az login` and pick a subscription (`az account set --subscription "<name-or-id>"`) where you can create a Resource Group and Static Web App. In Entra, you need **Application Administrator** (plus **Privileged Role Administrator** or **Global Administrator** for `-GrantConsent`). |
 
 > [!TIP]
-> **Downloaded the repo as a ZIP on Windows?** Run `Unblock-File .\scripts\*.ps1` once so PowerShell doesn't prompt you to confirm every script.
+> **Downloaded the repo as a ZIP on Windows?** PowerShell blocks downloaded scripts. Run `Unblock-File .\scripts\*.ps1` once in the project folder. If it still says that running scripts is disabled, run `Set-ExecutionPolicy -Scope Process RemoteSigned`, which lasts until you close the window.
+
+### The quick way: one script
+
+```powershell
+.\scripts\Deploy-TestAppToAzure.ps1 -Apply
+```
+
+The script signs you in to Azure if needed, and offers to install Microsoft's Graph module. Then:
+
+- **No `.env.production` yet:** it asks for your tenant, and optionally a custom sign-in domain and the IP addresses that may open the site. It saves the answers in that file. It also asks who may sign in: users, an existing security group or a new one. It gives them access to both apps, but doesn't save the names.
+- **`.env.production` exists:** it uses the saved settings. It fills in empty ones, but never changes a value that is already there.
+
+Either way, it lists every setting and waits for you to type `DEPLOY`. It then creates the site, registers both Entra apps with admin consent, builds the app with their IDs, uploads it, and checks that the new build is live.
+
+Leave out `-Apply` for a preview that changes nothing. These options are also available:
+
+| To | Use |
+| --- | --- |
+| Upload a newer version, without touching Entra | `-UpdateOnly -Apply` |
+| Choose the tenant without being asked | `-TenantId <tenant-id>`, plus `-AllowWorkforce` for a workforce tenant |
+| Let more users sign in | `-TestUser "<sign-in name, email or object ID>"`, with commas between several |
+| Let a security group sign in | `-TestGroup "<name or object ID>"`, or `-NewTestGroup "<name>"` to create one. See [who may sign in](LAB.md#4-choose-who-may-sign-in) |
+| Link both apps to a user flow now, instead of later in Entra | `-UserFlowName "<flow>"` |
+| Create the site on the Standard plan, which costs money | `-Sku Standard` |
+| Ignore the saved IP restrictions, which the Free plan doesn't support | `-SkipIpRestrictions` |
+| Choose the names, region or subscription | `-SiteName`, `-ResourceGroup`, `-Location`, `-Subscription` |
+
+An existing site keeps its plan and settings. To remove everything, use [the cleanup script](../README.md#remove-it). If you chose other names, pass the same `-SiteName`, `-ResourceGroup` and `-Subscription`.
+
+### The manual way
+
+Follow these steps instead if you want to run each part yourself.
 
 ### 1. Deploy the Azure Static Web App
 
@@ -85,6 +117,7 @@ Record the printed **OIDC Client ID**, **SAML Entity ID**, **Tenant ID**, and **
 Create `.env.production` from `.env.production.example` and fill in your non-secret defaults:
 
 ```env
+VITE_DEFAULT_TENANT_TYPE=ciam
 VITE_DEFAULT_TENANT_NAME=contoso
 VITE_DEFAULT_TENANT_ID=<tenant-id>
 VITE_DEFAULT_CUSTOM_DOMAIN=
@@ -161,7 +194,7 @@ If you want baked-in defaults or custom CSP origins in the container image, crea
 docker build -t eeid-tools-sso-test-app .
 ```
 
-The multi-stage [`Dockerfile`](../Dockerfile) builds `build/` in stage 1 and copies only `build/`, `server/`, `api/src/lib/`, and `scripts/production-config.js` into a non-root `node:22-alpine` runtime image with zero runtime npm dependencies.
+The multi-stage [`Dockerfile`](../Dockerfile) builds `build/` in stage 1 and copies only `build/`, `server/`, `api/src/lib/`, and `scripts/production-config.js` into a non-root Node.js Alpine runtime image with zero runtime npm dependencies.
 
 ### 3. Run or deploy the container
 

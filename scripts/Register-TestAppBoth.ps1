@@ -27,6 +27,22 @@
 .PARAMETER GrantConsent
     Grant tenant-wide admin consent on the OIDC app.
 
+.PARAMETER UpdateExisting
+    Update apps that already exist instead of stopping. Use it to add an address, or to finish a run that failed.
+
+.PARAMETER PassThru
+    Also return both profiles as objects, for use by another script.
+
+.PARAMETER TestUser
+    Users to assign to both apps, so that they can sign in. Use sign-in names, emails or object IDs. With
+    -NewTestGroup, they become members of the group instead.
+
+.PARAMETER TestGroup
+    Name or object ID of an existing security group to assign to both apps. Its members don't change.
+
+.PARAMETER NewTestGroup
+    Name of a security group to create and assign to both apps.
+
 .PARAMETER AllowWorkforce
     Allow running against an Entra Workforce (AAD) tenant in addition to External ID (CIAM).
 
@@ -52,6 +68,16 @@ param(
 
     [switch]$GrantConsent,
 
+    [switch]$UpdateExisting,
+
+    [switch]$PassThru,
+
+    [string[]]$TestUser,
+
+    [string]$TestGroup,
+
+    [string]$NewTestGroup,
+
     [switch]$AllowWorkforce,
 
     [switch]$AllowAllUsers,
@@ -72,8 +98,13 @@ $samlLogoutUrl = "$cleanBase/api/slo"
 
 $shared = @{ TenantId = $TenantId }
 if ($UserFlowName) { $shared.UserFlowName = $UserFlowName }
+if ($TestUser) { $shared.TestUser = $TestUser }
+if ($TestGroup) { $shared.TestGroup = $TestGroup }
+if ($NewTestGroup) { $shared.NewTestGroup = $NewTestGroup }
 if ($AllowWorkforce) { $shared.AllowWorkforce = $true }
 if ($AllowAllUsers) { $shared.AllowAllUsers = $true }
+if ($UpdateExisting) { $shared.UpdateExisting = $true }
+if ($PassThru) { $shared.PassThru = $true }
 if ($Apply) { $shared.Apply = $true }
 
 Write-Host '=== 1/2: OIDC / OAuth 2.0 Test App ==='
@@ -82,7 +113,20 @@ $oidcParams = @{} + $shared + @{
     RedirectUri = $oidcRedirect
 }
 if ($GrantConsent) { $oidcParams.GrantConsent = $true }
-& (Join-Path $PSScriptRoot 'Register-TestAppOidc.ps1') @oidcParams
+if ($NewTestGroup -and $Apply) {
+    # The OIDC script creates the group, and the SAML script uses it by ID. A search by name could miss a new group.
+    $oidcParams.PassThru = $true
+    $oidcProfile = & (Join-Path $PSScriptRoot 'Register-TestAppOidc.ps1') @oidcParams
+    if (-not $oidcProfile.testGroupId) { throw 'The OIDC script did not return the group.' }
+    foreach ($name in @('NewTestGroup', 'TestUser')) { $shared.Remove($name) }
+    $shared.TestGroup = $oidcProfile.testGroupId
+    if ($PassThru) { $oidcProfile } else {
+        Write-Host 'Ready-to-import Test App profile JSON (save as .json and import under Tools -> Custom Sign-in Builder):'
+        Write-Host ($oidcProfile | Select-Object * -ExcludeProperty accessAdded, testGroupId | ConvertTo-Json -Depth 5)
+    }
+} else {
+    & (Join-Path $PSScriptRoot 'Register-TestAppOidc.ps1') @oidcParams
+}
 
 Write-Host ''
 Write-Host '=== 2/2: SAML 2.0 Test App ==='
@@ -100,9 +144,12 @@ Write-Host ''
 Write-Host '=== Summary ==='
 Write-Host "Base URL        : $cleanBase"
 Write-Host "OIDC Redirect   : $oidcRedirect"
-Write-Host "SAML Entity ID  : $(if ($SamlEntityId) { $SamlEntityId } else { 'https://<tenant-default-domain>/eeid-sso-test-app (printed above)' })"
+Write-Host "SAML Entity ID  : $(if ($SamlEntityId) { $SamlEntityId } else { 'see "Entity ID" under 2/2 above' })"
 Write-Host "SAML Reply/ACS  : $samlReplyUrl"
 Write-Host "SAML Logout/SLO : $samlLogoutUrl"
-if (-not $AllowAllUsers) {
+if (-not $UserFlowName -and -not $AllowWorkforce) {
+    Write-Host 'Optional        : To test customer sign-up, link both apps to a user flow in Entra: External Identities > User flows > your flow > Applications.'
+}
+if (-not $AllowAllUsers -and -not $TestUser -and -not $TestGroup -and -not $NewTestGroup) {
     Write-Host 'Reminder        : Both Enterprise Apps have Assignment required = Yes. Assign your test account(s) in Entra before signing in.'
 }
